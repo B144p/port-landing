@@ -1,6 +1,6 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { Monitor } from "@/components/monitor";
-import { EmptyState, ErrorState } from "@/components/states";
+import { EmptyState } from "@/components/states";
 import { VersionConsole } from "@/components/version-console";
 import { selectableVersions } from "@/features/frontend-version/client";
 import { frontendVersionKeys } from "@/features/frontend-version/keys";
@@ -24,7 +24,7 @@ export default async function Home() {
     return (
       <main className="flex min-h-dvh items-center justify-center p-[14px]">
         <Monitor title="FRONTEND VERSION SELECT" className="w-full max-w-2xl">
-          <ErrorState />
+          <VersionConsole />
         </Monitor>
       </main>
     );

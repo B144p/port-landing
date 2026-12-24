@@ -38,6 +38,8 @@ async function fetchFrontendVersion(): Promise<FrontendVersionList> {
   return data;
 }
 
+// The retries (2 s, 4 s, 8 s, then every 15 s, about 45 s of waiting) give a
+// sleeping free-tier port-server time to wake up.
 // staleTime: 0 is deliberate: this is also how a visit gets counted.
 // Hydrated SSR data is immediately stale, so mount triggers one real
 // refetch through /api/frontend-version — carrying the visitor's IP —
@@ -51,6 +53,8 @@ export const frontendVersionQuery = queryOptions({
   staleTime: 0,
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
+  retry: 5,
+  retryDelay: (attempt) => Math.min(2000 * 2 ** attempt, 15_000),
 });
 
 export function useFrontendVersion() {
