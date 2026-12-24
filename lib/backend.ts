@@ -26,34 +26,18 @@ const TRUST_FORWARDED_FOR =
 /**
  * Server-side read (RSC fetches aren't subject to CORS). No version header,
  * so it never counts as a page view — see proxyGet for the one that does.
+ *
+ * no-store on purpose: the page's own `revalidate` caches the result. With a
+ * cached fetch, Next.js drops the signal whenever it refreshes a stale entry,
+ * and a hanging port-server then holds up a regeneration or fails a build.
  */
-export async function backendGet<T>(
-  path: string,
-  { revalidate = 60 }: { revalidate?: number } = {},
-): Promise<T> {
-  const read = async () => {
-    const res = await fetch(`${API_URL}${path}`, {
-      next: { revalidate },
-      signal: AbortSignal.timeout(PAGE_READ_TIMEOUT_MS),
-    });
-    if (!res.ok) throw new Error(`LINK FAILURE // ${res.status} ${path}`);
-    return res.json() as Promise<T>;
-  };
-
-  // The signal alone isn't enough: Next.js drops it when it refreshes a stale
-  // cached fetch, which is what a page regeneration does. So race a timer too.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`timeout after ${PAGE_READ_TIMEOUT_MS} ms ${path}`)),
-      PAGE_READ_TIMEOUT_MS,
-    );
+export async function backendGet<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(PAGE_READ_TIMEOUT_MS),
   });
-  try {
-    return await Promise.race([read(), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
+  if (!res.ok) throw new Error(`LINK FAILURE // ${res.status} ${path}`);
+  return res.json() as Promise<T>;
 }
 
 /**

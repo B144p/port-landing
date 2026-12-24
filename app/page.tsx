@@ -8,7 +8,9 @@ import { prefetchFrontendVersion } from "@/features/frontend-version/server";
 import type { FrontendVersionList } from "@/features/frontend-version/client";
 import { getQueryClient } from "@/lib/query-client";
 
-// Regenerate every minute even when the list call never got as far as fetch.
+// Cache the page, not the fetch (see backendGet): without force-static its
+// no-store read would render this page on every visit.
+export const dynamic = "force-static";
 export const revalidate = 60;
 
 export default async function Home() {
