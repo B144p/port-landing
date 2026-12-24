@@ -6,6 +6,10 @@ import { FRONTEND_VERSION_KEY } from "@/features/frontend-version/keys";
 const API_URL = process.env.API_URL || missingEnv("API_URL");
 const PROXY_SHARED_SECRET = process.env.PROXY_SHARED_SECRET;
 
+// The page's own read. Short: it runs while visitors still see the last good
+// page, and a failed regeneration is simply tried again.
+const PAGE_READ_TIMEOUT_MS = 5000;
+
 // One try by the browser's proxy call. The browser's retries cover the rest of a
 // cold start.
 const PROXY_TIMEOUT_MS = 10_000;
@@ -27,14 +31,29 @@ export async function backendGet<T>(
   path: string,
   { revalidate = 60 }: { revalidate?: number } = {},
 ): Promise<T> {
-  // Short: this runs while visitors still see the last good page, and a failed
-  // regeneration is simply tried again.
-  const res = await fetch(`${API_URL}${path}`, {
-    next: { revalidate },
-    signal: AbortSignal.timeout(5000),
+  const read = async () => {
+    const res = await fetch(`${API_URL}${path}`, {
+      next: { revalidate },
+      signal: AbortSignal.timeout(PAGE_READ_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`LINK FAILURE // ${res.status} ${path}`);
+    return res.json() as Promise<T>;
+  };
+
+  // The signal alone isn't enough: Next.js drops it when it refreshes a stale
+  // cached fetch, which is what a page regeneration does. So race a timer too.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`timeout after ${PAGE_READ_TIMEOUT_MS} ms ${path}`)),
+      PAGE_READ_TIMEOUT_MS,
+    );
   });
-  if (!res.ok) throw new Error(`LINK FAILURE // ${res.status} ${path}`);
-  return res.json() as Promise<T>;
+  try {
+    return await Promise.race([read(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
