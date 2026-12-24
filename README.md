@@ -39,7 +39,7 @@ A free-tier `port-server` takes about a minute to wake up.
 
 - **A page with a list already exists:** it stays. A failed regeneration never replaces it.
 - **No list yet** (built while the backend was asleep): the browser fetches it, retrying for
-  about 45 seconds of waits, then offers `[ RETRY ]`.
+  about 75 seconds of waits, then offers `[ RETRY ]`.
 - **Timeouts:** 5 s for the page's own read, 10 s for each try through
   `app/api/frontend-version`.
 
