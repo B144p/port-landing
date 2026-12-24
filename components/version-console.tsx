@@ -2,9 +2,10 @@
 
 import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { AutoLock } from "@/components/auto-lock";
-import { ErrorState, LoadingState } from "@/components/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { VersionRow } from "@/components/version-row";
 import {
+  EmptyCatalogError,
   selectableVersions,
   useFrontendVersion,
   type FrontendVersionList,
@@ -17,9 +18,10 @@ import {
  * fetch it.
  */
 export function VersionConsole() {
-  const { data, isError, refetch } = useFrontendVersion();
+  const { data, error, refetch } = useFrontendVersion();
   if (data) return <VersionList data={data} />;
-  if (isError) return <ErrorState onRetry={() => void refetch()} />;
+  if (error instanceof EmptyCatalogError) return <EmptyState />;
+  if (error) return <ErrorState onRetry={() => void refetch()} />;
   return <LoadingState />;
 }
 
