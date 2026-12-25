@@ -2,11 +2,28 @@
 
 import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { AutoLock } from "@/components/auto-lock";
+import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { VersionRow } from "@/components/version-row";
 import {
+  EmptyCatalogError,
   selectableVersions,
   useFrontendVersion,
+  type FrontendVersionList,
 } from "@/features/frontend-version/client";
+
+/**
+ * A list that has loaded stays on screen, even if a later refetch fails
+ * (React Query keeps the last good `data`). Without one — the page was built
+ * while port-server was asleep — this shows the browser's own attempt to
+ * fetch it.
+ */
+export function VersionConsole() {
+  const { data, error, refetch } = useFrontendVersion();
+  if (data) return <VersionList data={data} />;
+  if (error instanceof EmptyCatalogError) return <EmptyState />;
+  if (error) return <ErrorState onRetry={() => void refetch()} />;
+  return <LoadingState />;
+}
 
 /**
  * Owns the channel cursor: arrow keys, Home/End, hover, and native
@@ -15,18 +32,12 @@ import {
  * "current". Also tracks hover/focus-within to pause the auto-lock
  * countdown while a visitor is actively interacting with the list.
  */
-export function VersionConsole() {
-  // The parent page already fetched this successfully and hydrated it in
-  // here, so `data` is populated on this very first render — no loading
-  // state to handle. staleTime: 0 (see ../features/frontend-version/client)
-  // means mount also triggers one real view-counting refetch through the
-  // BFF, which is what updates `data` afterwards. That query's own fetcher
-  // already refuses to resolve into an empty catalog (React Query then
-  // keeps the last good `data` instead), so `versions`/`totalViews` can be
-  // derived directly here with no local mirroring or "ignore empty" guard.
-  const { data } = useFrontendVersion();
-  const versions = data ? selectableVersions(data.versions) : [];
-  const totalViews = data?.totalViews ?? 0;
+function VersionList({ data }: { data: FrontendVersionList }) {
+  // The fetcher refuses to resolve into an empty catalog (see
+  // ../features/frontend-version/client), so `versions` can be derived
+  // directly here with no local mirroring or "ignore empty" guard.
+  const versions = selectableVersions(data.versions);
+  const totalViews = data.totalViews;
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [interacting, setInteracting] = useState(false);
   const rowRefs = useRef<(HTMLAnchorElement | null)[]>([]);

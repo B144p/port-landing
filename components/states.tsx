@@ -1,17 +1,29 @@
-import Link from "next/link";
-
-export function ErrorState() {
+export function ErrorState({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-[13px] uppercase tracking-[0.05em] text-red-alert">
         LINK FAILURE // RETRY
       </p>
-      <Link
-        href="/"
+      <button
+        type="button"
+        onClick={onRetry}
         className="border border-red-alert px-3 py-1 text-[11px] uppercase tracking-[0.05em] text-red-alert hover:bg-red-alert/10"
       >
         [ RETRY ]
-      </Link>
+      </button>
+    </div>
+  );
+}
+
+export function LoadingState() {
+  return (
+    <div
+      role="status"
+      className="flex h-full min-h-32 items-center justify-center rounded-lg border border-green-dim"
+    >
+      <p className="text-[13px] uppercase tracking-[0.05em] text-text-muted">
+        LINKING... <span className="animate-pulse">▮</span>
+      </p>
     </div>
   );
 }

@@ -6,6 +6,14 @@ import { FRONTEND_VERSION_KEY } from "@/features/frontend-version/keys";
 const API_URL = process.env.API_URL || missingEnv("API_URL");
 const PROXY_SHARED_SECRET = process.env.PROXY_SHARED_SECRET;
 
+// The page's own read. Short: it runs while visitors still see the last good
+// page, and a failed regeneration is simply tried again.
+const PAGE_READ_TIMEOUT_MS = 5000;
+
+// One try by the browser's proxy call. The browser's retries cover the rest of a
+// cold start.
+const PROXY_TIMEOUT_MS = 10_000;
+
 // X-Forwarded-For is only as trustworthy as whatever sits in front of this
 // server. Vercel overwrites it at its edge and drops client-sent values, so
 // it's safe there (VERCEL=1 is set automatically). Served directly — e.g. a
@@ -18,12 +26,16 @@ const TRUST_FORWARDED_FOR =
 /**
  * Server-side read (RSC fetches aren't subject to CORS). No version header,
  * so it never counts as a page view — see proxyGet for the one that does.
+ *
+ * no-store on purpose: the page's own `revalidate` caches the result. With a
+ * cached fetch, Next.js drops the signal whenever it refreshes a stale entry,
+ * and a hanging port-server then holds up a regeneration or fails a build.
  */
-export async function backendGet<T>(
-  path: string,
-  { revalidate = 60 }: { revalidate?: number } = {},
-): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { next: { revalidate } });
+export async function backendGet<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(PAGE_READ_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`LINK FAILURE // ${res.status} ${path}`);
   return res.json() as Promise<T>;
 }
@@ -66,7 +78,7 @@ export async function proxyGet(request: Request, path: string): Promise<Response
     const res = await fetch(`${API_URL}${path}`, {
       headers,
       cache: "no-store",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
     });
     return new Response(res.body, {
       status: res.status,
@@ -74,12 +86,24 @@ export async function proxyGet(request: Request, path: string): Promise<Response
         "content-type": res.headers.get("content-type") ?? "application/json",
       },
     });
-  } catch {
+  } catch (err) {
+    console.error(`[proxy ${path}] ${reason(err)}`);
     return new Response(JSON.stringify({ message: "LINK FAILURE" }), {
       status: 502,
       headers: { "content-type": "application/json" },
     });
   }
+}
+
+// Why a call to port-server failed, for the server log. A refused connection
+// has an empty message; its detail is in the error code (ECONNREFUSED).
+function reason(err: unknown): string {
+  if (err instanceof DOMException && err.name === "TimeoutError") {
+    return `timeout after ${PROXY_TIMEOUT_MS} ms`;
+  }
+  const cause = (err as { cause?: { message?: string; code?: string } }).cause;
+  if (cause) return `connection: ${cause.message || cause.code || "unknown"}`;
+  return err instanceof Error ? err.message : String(err);
 }
 
 function missingEnv(name: string): never {

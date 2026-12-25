@@ -17,6 +17,9 @@ export function selectableVersions(
     .sort((a, b) => a.order - b.order);
 }
 
+/** port-server answered, but there is nothing to select. Not an outage. */
+export class EmptyCatalogError extends Error {}
+
 // Browser-side read that also counts this visit — via this app's own BFF
 // route (app/api/frontend-version/route.ts), never port-server directly.
 // See lib/backend.ts's proxyGet for how the visitor's IP still reaches
@@ -33,11 +36,16 @@ async function fetchFrontendVersion(): Promise<FrontendVersionList> {
   // selectable the same way, by failing it here, instead of teaching
   // every consumer to special-case an empty catalog.
   if (selectableVersions(data.versions).length === 0) {
-    throw new Error("EMPTY CATALOG // ignoring successful-but-empty response");
+    throw new EmptyCatalogError(
+      "EMPTY CATALOG // ignoring successful-but-empty response",
+    );
   }
   return data;
 }
 
+// The retries (2 s, 4 s, 8 s, then every 15 s, about 75 s of waiting) outlast
+// the minute a sleeping free-tier port-server takes to wake up, even when
+// every try fails at once. An empty catalog is a real answer, so it isn't retried.
 // staleTime: 0 is deliberate: this is also how a visit gets counted.
 // Hydrated SSR data is immediately stale, so mount triggers one real
 // refetch through /api/frontend-version — carrying the visitor's IP —
@@ -51,6 +59,9 @@ export const frontendVersionQuery = queryOptions({
   staleTime: 0,
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
+  retry: (failureCount, error) =>
+    !(error instanceof EmptyCatalogError) && failureCount < 7,
+  retryDelay: (attempt) => Math.min(2000 * 2 ** attempt, 15_000),
 });
 
 export function useFrontendVersion() {
